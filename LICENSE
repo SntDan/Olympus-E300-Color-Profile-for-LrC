@@ -1,0 +1,63 @@
+License & Attribution Notice
+============================
+
+This repository uses the following licenses by asset type:
+
+1. Source Code (`*.py`, `viewer.html`) — MIT License
+2. Camera Profile (`profiles/E-300 Standard.dcp`, `profiles/E-300 Standard.zip`) —
+   Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)
+3. Comparison Sample Exports (`results/*.jpg`, `results/comparison.png`, `results/comparison.html`) —
+   Derived from public, copyright-free E-300 RAW samples:
+   - Snow Landscape (`snow_*`): derived from raw.pixls.us #2878, CC0 1.0 Universal (Public Domain)
+     https://raw.pixls.us/getfile.php/2878/nice/Olympus%20-%20E-300%20-%2016bit%20%284:3%29.ORF
+   - Harbor Boat (`boat_*`): derived from rawsamples.ch Olympus E-300 sample, submitted as
+     copyright-free for public testing
+     https://www.rawsamples.ch/index.php/en/olympus
+
+------------------------------------------------------------------------
+PART 1: MIT License (Source Code)
+------------------------------------------------------------------------
+
+Copyright (c) 2026 Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+------------------------------------------------------------------------
+PART 2: CC BY-NC-SA 4.0 (Published .dcp / .zip Camera Profile)
+------------------------------------------------------------------------
+
+`profiles/E-300 Standard.dcp` and `profiles/E-300 Standard.zip` are licensed
+under the Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License.
+
+You are free to:
+  - Share — copy and redistribute the material in any medium or format
+  - Adapt — remix, transform, and build upon the material
+
+Under the following terms:
+  - Attribution — You must give appropriate credit, provide a link to the license,
+    and indicate if changes were made.
+  - NonCommercial — You may not use the material for commercial purposes.
+  - ShareAlike — If you remix, transform, or build upon the material, you must
+    distribute your contributions under the same license as the original.
+
+Full legal text: https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
+
+Disclaimer: This is an unofficial, independent, non-commercial research project and is
+not affiliated with, endorsed by, or sponsored by OM Digital Solutions Corporation,
+Olympus Corporation, or Adobe Inc.

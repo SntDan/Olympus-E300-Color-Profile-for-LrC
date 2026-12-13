@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Olympus E-300 — OM Workspace vs. Lightroom Classic</title>
+<style>
+*{box-sizing:border-box}
+body{background:#121417;color:#e6e8eb;font:14px/1.55 system-ui,-apple-system,Segoe UI,sans-serif;margin:auto;width:min(1080px,94vw);padding:20px 0 44px}
+header,nav{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+h1{margin:0;font-size:22px;font-weight:600}
+h2{font-size:16px;margin:22px 0 8px}
+select,button{font:inherit;color:inherit;background:#22262c;border:1px solid #3c424c;border-radius:6px;padding:5px 10px;cursor:pointer}
+figure{width:min(100%,96vh);position:relative;aspect-ratio:4/3;overflow:hidden;margin:14px auto 10px;cursor:ew-resize;touch-action:pan-y;user-select:none;border-radius:6px;background:#000}
+figure img{width:100%;position:absolute;inset:0;pointer-events:none}
+#cut{position:absolute;inset:0;overflow:hidden}
+figure span{position:absolute;top:10px;padding:3px 9px;background:#000b;color:#fff;border-radius:4px;font-size:12px}
+#bar{position:absolute;inset:0 auto 0 50%;background:#fff;width:2px;box-shadow:0 0 6px #000a}
+input[type=range]{accent-color:#8fd3a8;flex:1}
+table{width:100%;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;border-collapse:collapse;font-size:13px}
+td,th{padding:7px 8px;border-bottom:1px solid #2b3038}
+td:first-child,th:first-child{text-align:left}
+tbody tr:first-child{color:#8fd3a8;font-weight:600}
+p,small{color:#a4aab4}
+</style>
+</head>
+<body>
+<header>
+  <h1>Olympus E-300 · OM Workspace vs. Lightroom Classic</h1>
+  <select id="pair" aria-label="Select scene and profile"></select>
+</header>
+<figure id="frame">
+  <img id="right" alt="Lightroom Classic export">
+  <div id="cut"><img id="left" alt="OM Workspace export"></div>
+  <div id="bar"></div>
+  <span style="left:10px">OM Workspace (sRGB)</span>
+  <span id="title" style="right:10px"></span>
+</figure>
+<nav>
+  <button id="om">OM Only</button>
+  <input type="range" min="0" max="100" value="50" id="range" aria-label="Split position">
+  <button id="lr">LrC Only</button>
+  <button id="both">50 / 50</button>
+</nav>
+<p id="meta"></p>
+<h2>CIEDE2000 vs. OM Workspace (sRGB, 8x8 blocks)</h2>
+<div style="overflow:auto">
+  <table>
+    <thead>
+      <tr>
+        <th>Region</th><th>Blocks</th><th>Mean ΔE₀₀</th><th>Median</th><th>P90</th>
+        <th>ΔL*</th><th>Δa*</th><th>Δb*</th><th>ΔC*</th><th>Iso-L* ΔE₀₀</th><th>ΔHue</th>
+      </tr>
+    </thead>
+    <tbody id="stats"></tbody>
+  </table>
+</div>
+<small>
+  Drag the divider left/right to compare full-resolution sRGB exports aligned by sub-pixel translation.
+  Deltas are (LrC − OM) medians; positive ΔHue in Red shifts toward yellow/orange.
+  Sample scenes: Harbor Boat (rawsamples.ch, copyright-free sample) and Snow Landscape (raw.pixls.us #2878, CC0 1.0).
+</small>
+<script>
+const rows = [{"scene": "boat", "title": "Harbor Boat (ISO 100, ~5300 K)", "label": "Adobe Color", "source": {"path": "boat_om_srgb.jpg", "size": [3264, 2448], "icc": "IEC 61966-2.1 Default RGB colour space - sRGB"}, "export": {"path": "boat_lrc_adobe_color_srgb.jpg", "size": [3264, 2448], "icc": "IEC 61966-2.1 Default RGB colour space - sRGB"}, "align": {"dx": 22.502628326416016, "dy": 3.500096559524536, "correlation": 0.9991599885312525, "edge": 32}, "stats": {"Overall": {"n": 119200, "mean": 2.0761001110076904, "median": 1.768174171447754, "p90": 4.057905530929566, "dL": 0.5977725982666016, "da": 0.09982287883758545, "db": -0.0435560941696167, "dC": -0.28990769386291504, "equal_L_median": 1.634678840637207}, "Shadows": {"n": 50683, "mean": 1.6651580333709717, "median": 1.476284384727478, "p90": 3.0976834774017337, "dL": 0.28851890563964844, "da": 0.36226963996887207, "db": -0.12497305870056152, "dC": 0.014372110366821289, "equal_L_median": 1.2957991361618042}, "Midtones": {"n": 61714, "mean": 2.4796857833862305, "median": 2.275686264038086, "p90": 4.501279449462891, "dL": 0.6864662170410156, "da": -0.37851929664611816, "db": 0.1355886459350586, "dC": -0.5832476615905762, "equal_L_median": 2.1622507572174072}, "Highlights": {"n": 6803, "mean": 1.476496696472168, "median": 1.4383050203323364, "p90": 2.400302600860596, "dL": -0.7121124267578125, "da": 0.5193352699279785, "db": -0.1860499382019043, "dC": -0.07275652885437012, "equal_L_median": 1.301172137260437}, "Near-Neutral": {"n": 75488, "mean": 1.3233628273010254, "median": 1.2211543321609497, "p90": 2.2531329870224, "dL": 0.5238304138183594, "da": 0.0874251127243042, "db": -0.05439966917037964, "dC": -0.11758846044540405, "equal_L_median": 1.0342929363250732}, "Chromatic": {"n": 20239, "mean": 4.110726356506348, "median": 4.126119613647461, "p90": 5.112230396270752, "dL": 0.8799686431884766, "da": 0.7002964019775391, "db": -0.8714618682861328, "dC": -1.0010299682617188, "equal_L_median": 3.945727586746216, "dh_degrees": -11.697967529296875}, "Low Peak (<7.8%)": {"n": 11779, "mean": 0.727031946182251, "median": 0.6873034834861755, "p90": 1.377436661720276, "dL": -0.3023185729980469, "da": 0.08577853441238403, "db": 0.01958310604095459, "dC": 0.20881640911102295, "equal_L_median": 0.6389735341072083}, "High Peak (>71.9%)": {"n": 8095, "mean": 1.850911021232605, "median": 1.6297436952590942, "p90": 3.7154352664947514, "dL": -0.6068496704101562, "da": 0.36206841468811035, "db": -0.11284351348876953, "dC": -0.1883448362350464, "equal_L_median": 1.5181760787963867}, "Red": {"n": 9886, "mean": 4.058444976806641, "median": 4.009047031402588, "p90": 5.392395734786987, "dL": 0.06236457824707031, "da": 3.165639877319336, "db": -3.3062591552734375, "dC": -0.0612339973449707, "equal_L_median": 3.9514551162719727, "dh_degrees": -11.34185791015625}, "Yellow": {"n": 546, "mean": 4.287810802459717, "median": 4.425742149353027, "p90": 5.377970218658447, "dL": 0.7959861755371094, "da": 3.3033342361450195, "db": -2.8691506385803223, "dC": -1.3449645042419434, "equal_L_median": 4.361757278442383, "dh_degrees": -12.186897277832031}, "Cyan": {"n": 174, "mean": 3.9702343940734863, "median": 4.1564836502075195, "p90": 4.757228374481201, "dL": 1.0715618133544922, "da": -4.740327835083008, "db": 1.6067180633544922, "dC": -0.23524713516235352, "equal_L_median": 3.997933864593506, "dh_degrees": -12.335319519042969}, "Blue": {"n": 9598, "mean": 4.164972305297852, "median": 4.188480377197266, "p90": 4.928449106216431, "dL": 1.5784988403320312, "da": -4.447922229766846, "db": 2.140181541442871, "dC": -1.4885196685791016, "equal_L_median": 3.926527261734009, "dh_degrees": -12.006874084472656}}}, {"scene": "boat", "title": "Harbor Boat (ISO 100, ~5300 K)", "label": "E-300 Standard", "source": {"path": "boat_om_srgb.jpg", "size": [3264, 2448], "icc": "IEC 61966-2.1 Default RGB colour space - sRGB"}, "export": {"path": "boat_lrc_e300_standard_srgb.jpg", "size": [3264, 2448], "icc": "IEC 61966-2.1 Default RGB colour space - sRGB"}, "align": {"dx": 22.484283447265625, "dy": 3.518886089324951, "correlation": 0.9994880360915936, "edge": 32}, "stats": {"Overall": {"n": 119200, "mean": 0.6119252443313599, "median": 0.5192580223083496, "p90": 1.1435640811920167, "dL": 0.16115570068359375, "da": -0.10007619857788086, "db": 0.03071725368499756, "dC": -0.007897943258285522, "equal_L_median": 0.4664226770401001}, "Shadows": {"n": 50683, "mean": 0.6291176080703735, "median": 0.5415352582931519, "p90": 1.2093966484069827, "dL": 0.21800994873046875, "da": -0.09468197822570801, "db": 0.023815035820007324, "dC": -0.001958131790161133, "equal_L_median": 0.4901326894760132}, "Midtones": {"n": 61714, "mean": 0.6060914993286133, "median": 0.5136467218399048, "p90": 1.0990382552146916, "dL": 0.11575698852539062, "da": -0.12087076902389526, "db": 0.05331611633300781, "dC": -0.00922393798828125, "equal_L_median": 0.4625469446182251}, "Highlights": {"n": 6803, "mean": 0.5367615818977356, "median": 0.430564284324646, "p90": 0.9968812823295594, "dL": 0.18708038330078125, "da": -0.0009834766387939453, "db": -0.03070831298828125, "dC": -0.03284740447998047, "equal_L_median": 0.3628353774547577}, "Near-Neutral": {"n": 75488, "mean": 0.6182392239570618, "median": 0.5289503335952759, "p90": 1.1665399074554446, "dL": 0.18553543090820312, "da": -0.09581446647644043, "db": 0.01507103443145752, "dC": -0.04566311836242676, "equal_L_median": 0.47787874937057495}, "Chromatic": {"n": 20239, "mean": 0.5472036600112915, "median": 0.4735676944255829, "p90": 0.9435433149337769, "dL": 0.06548309326171875, "da": -0.027492523193359375, "db": 0.11129379272460938, "dC": 0.3094329833984375, "equal_L_median": 0.42652255296707153, "dh_degrees": -0.03619384765625}, "Low Peak (<7.8%)": {"n": 11779, "mean": 0.33065131306648254, "median": 0.24851837754249573, "p90": 0.7454129815101629, "dL": 0.14349937438964844, "da": -7.450580596923828e-06, "db": 1.1920928955078125e-05, "dC": 6.166636012494564e-06, "equal_L_median": 0.21501508355140686}, "High Peak (>71.9%)": {"n": 8095, "mean": 0.5351763963699341, "median": 0.42915818095207214, "p90": 0.9860656261444092, "dL": 0.1732330322265625, "da": -0.0055730342864990234, "db": -0.026500225067138672, "dC": -0.013094902038574219, "equal_L_median": 0.3688413202762604}, "Red": {"n": 9886, "mean": 0.6495852470397949, "median": 0.5523370504379272, "p90": 1.130391001701355, "dL": 0.16646957397460938, "da": 0.24393224716186523, "db": 0.4811701774597168, "dC": 0.5047235488891602, "equal_L_median": 0.48849600553512573, "dh_degrees": 0.454010009765625}, "Yellow": {"n": 546, "mean": 0.6111815571784973, "median": 0.5034545660018921, "p90": 1.119032084941864, "dL": -0.010736465454101562, "da": 0.04649162292480469, "db": 0.17153310775756836, "dC": 0.20192527770996094, "equal_L_median": 0.4190558195114136, "dh_degrees": 0.07485198974609375}, "Cyan": {"n": 174, "mean": 0.5332633852958679, "median": 0.44786009192466736, "p90": 0.9564843952655795, "dL": -0.11766815185546875, "da": -0.10600662231445312, "db": -0.15865182876586914, "dC": 0.25977420806884766, "equal_L_median": 0.3610687851905823, "dh_degrees": 0.04437255859375}, "Blue": {"n": 9598, "mean": 0.43739572167396545, "median": 0.40170836448669434, "p90": 0.7439490020275121, "dL": 0.00782012939453125, "da": -0.22505223751068115, "db": -0.17031383514404297, "dC": 0.1762857437133789, "equal_L_median": 0.37422165274620056, "dh_degrees": -0.559844970703125}}}, {"scene": "snow", "title": "Snow Landscape (ISO 400, ~6150 K)", "label": "Adobe Color", "source": {"path": "snow_om_srgb.jpg", "size": [3264, 2448], "icc": "IEC 61966-2.1 Default RGB colour space - sRGB"}, "export": {"path": "snow_lrc_adobe_color_srgb.jpg", "size": [3264, 2448], "icc": "IEC 61966-2.1 Default RGB colour space - sRGB"}, "align": {"dx": -1.5151406526565552, "dy": -0.4709385335445404, "correlation": 0.9991732441298227, "edge": 16}, "stats": {"Overall": {"n": 122008, "mean": 1.2871181964874268, "median": 1.1618187427520752, "p90": 2.1889112472534182, "dL": -0.41707611083984375, "da": -0.3435947299003601, "db": -0.27187466621398926, "dC": -0.13958203792572021, "equal_L_median": 1.0470331907272339}, "Shadows": {"n": 23058, "mean": 1.6818257570266724, "median": 1.6663079261779785, "p90": 2.5634259223937987, "dL": -0.6529006958007812, "da": 0.04015868902206421, "db": -0.6732717156410217, "dC": -0.49413907527923584, "equal_L_median": 1.33056640625}, "Midtones": {"n": 34648, "mean": 1.3675949573516846, "median": 1.2276296615600586, "p90": 2.3919824838638304, "dL": -0.24588584899902344, "da": -0.16576051712036133, "db": -0.5885660648345947, "dC": -0.1111406683921814, "equal_L_median": 1.150343418121338}, "Highlights": {"n": 64302, "mean": 1.1022168397903442, "median": 1.0051891803741455, "p90": 1.824510955810547, "dL": -0.4552764892578125, "da": -0.48960745334625244, "db": -0.08344650268554688, "dC": -0.062148332595825195, "equal_L_median": 0.9102233648300171}, "Near-Neutral": {"n": 118189, "mean": 1.2466704845428467, "median": 1.138723373413086, "p90": 2.1028453826904294, "dL": -0.4139213562011719, "da": -0.348508358001709, "db": -0.25397539138793945, "dC": -0.12316727638244629, "equal_L_median": 1.0236153602600098}, "Chromatic": {"n": 99, "mean": 3.5665009021759033, "median": 3.5083696842193604, "p90": 4.519301509857178, "dL": -0.6189613342285156, "da": 1.9221153259277344, "db": -3.2470579147338867, "dC": -1.2689151763916016, "equal_L_median": 3.4641494750976562, "dh_degrees": -12.354888916015625}, "Low Peak (<7.8%)": {"n": 176, "mean": 1.731842041015625, "median": 1.6762535572052002, "p90": 2.17661452293396, "dL": -2.330113410949707, "da": -0.2622567117214203, "db": 0.16351044178009033, "dC": -0.6817601323127747, "equal_L_median": 0.917221188545227}, "High Peak (>71.9%)": {"n": 60343, "mean": 1.1051052808761597, "median": 1.0064469575881958, "p90": 1.8287763357162476, "dL": -0.473968505859375, "da": -0.5005002021789551, "db": -0.07572174072265625, "dC": -0.06328129768371582, "equal_L_median": 0.9097225666046143}, "Red": {"n": 75, "mean": 3.4899349212646484, "median": 3.4831502437591553, "p90": 4.216394710540772, "dL": -0.6656532287597656, "da": 1.6341800689697266, "db": -3.3733901977539062, "dC": -1.283677101135254, "equal_L_median": 3.4297831058502197, "dh_degrees": -12.603729248046875}}}, {"scene": "snow", "title": "Snow Landscape (ISO 400, ~6150 K)", "label": "E-300 Standard", "source": {"path": "snow_om_srgb.jpg", "size": [3264, 2448], "icc": "IEC 61966-2.1 Default RGB colour space - sRGB"}, "export": {"path": "snow_lrc_e300_standard_srgb.jpg", "size": [3264, 2448], "icc": "IEC 61966-2.1 Default RGB colour space - sRGB"}, "align": {"dx": -1.5265016555786133, "dy": -0.44783350825309753, "correlation": 0.9993216888848373, "edge": 16}, "stats": {"Overall": {"n": 122008, "mean": 0.9158037900924683, "median": 0.8200569152832031, "p90": 1.64337238073349, "dL": 0.13190269470214844, "da": -0.18081068992614746, "db": -0.15295743942260742, "dC": -0.12438380718231201, "equal_L_median": 0.7765071392059326}, "Shadows": {"n": 23058, "mean": 1.2130355834960938, "median": 1.1269104480743408, "p90": 2.0579050540924073, "dL": 0.2914552688598633, "da": -0.43497234582901, "db": -0.16477108001708984, "dC": -0.576054036617279, "equal_L_median": 1.09806489944458}, "Midtones": {"n": 34648, "mean": 1.0190927982330322, "median": 0.9428403377532959, "p90": 1.7328115224838256, "dL": -0.07419776916503906, "da": -0.179409921169281, "db": -0.3147244453430176, "dC": -0.17409121990203857, "equal_L_median": 0.8537802696228027}, "Highlights": {"n": 64302, "mean": 0.7535640001296997, "median": 0.6749407052993774, "p90": 1.3554704785346987, "dL": 0.15043258666992188, "da": -0.12989342212677002, "db": -0.07519125938415527, "dC": -0.005422353744506836, "equal_L_median": 0.6509859561920166}, "Near-Neutral": {"n": 118189, "mean": 0.905074954032898, "median": 0.8091862201690674, "p90": 1.6278699874877929, "dL": 0.13506317138671875, "da": -0.16908347606658936, "db": -0.14641880989074707, "dC": -0.10599589347839355, "equal_L_median": 0.7666895985603333}, "Chromatic": {"n": 99, "mean": 1.079768180847168, "median": 0.8987056016921997, "p90": 1.7594064474105835, "dL": -0.06642913818359375, "da": -0.6256105899810791, "db": -0.8301382064819336, "dC": -1.219679832458496, "equal_L_median": 0.8940486311912537, "dh_degrees": 0.02484130859375}, "Low Peak (<7.8%)": {"n": 176, "mean": 0.9014638662338257, "median": 0.8824086785316467, "p90": 1.650005280971527, "dL": 0.2574014663696289, "da": -0.18356367945671082, "db": 0.02563297748565674, "dC": -0.4610123038291931, "equal_L_median": 0.8264527320861816}, "High Peak (>71.9%)": {"n": 60343, "mean": 0.7480314373970032, "median": 0.6688677072525024, "p90": 1.345872974395752, "dL": 0.1537322998046875, "da": -0.13840198516845703, "db": -0.06140470504760742, "dC": -0.014876365661621094, "equal_L_median": 0.6462593674659729}, "Red": {"n": 75, "mean": 0.9512431025505066, "median": 0.8707435727119446, "p90": 1.506267833709717, "dL": -0.044666290283203125, "da": -0.7064790725708008, "db": -0.9076471328735352, "dC": -1.1922616958618164, "equal_L_median": 0.8699489831924438, "dh_degrees": 0.155731201171875}}}];
+const el = id => document.getElementById(id);
+const pair = el("pair"), range = el("range");
+rows.forEach((r, i) => pair.add(new Option(`${r.title}  —  ${r.label}`, i)));
+function show() {
+  const r = rows[pair.value], a = r.align, [w, h] = r.source.size;
+  el("left").src = r.source.path;
+  el("right").src = r.export.path;
+  const zoom = Math.max(w / (w - 2 * a.edge), h / (h - 2 * a.edge));
+  el("left").style.transform = `scale(${zoom})`;
+  el("right").style.transform = `scale(${zoom}) translate(${(-100 * a.dx / w)}%,${(-100 * a.dy / h)}%)`;
+  el("title").textContent = `LrC · ${r.label}`;
+  el("meta").textContent =
+    `${w}x${h} sRGB | ${r.label} (As Shot WB, 0.00 EV) | ` +
+    `ECC shift ${a.dx.toFixed(2)}, ${a.dy.toFixed(2)} px (edge crop ${a.edge} px)`;
+  el("stats").replaceChildren();
+  for (const [region, v] of Object.entries(r.stats)) {
+    const tr = el("stats").insertRow();
+    const cols = [region, v.n.toLocaleString(),
+      ...[v.mean, v.median, v.p90, v.dL, v.da, v.db, v.dC, v.equal_L_median].map(x => x.toFixed(2)),
+      v.dh_degrees == null ? "—" : `${v.dh_degrees >= 0 ? "+" : ""}${v.dh_degrees.toFixed(2)}°`];
+    cols.forEach(c => { tr.insertCell().textContent = c; });
+  }
+}
+function cut(v) {
+  range.value = v;
+  el("cut").style.clipPath = `inset(0 ${100 - v}% 0 0)`;
+  el("bar").style.left = `${v}%`;
+  el("title").hidden = v > 82;
+  el("frame").querySelector("span").hidden = v < 18;
+}
+pair.onchange = show;
+range.oninput = () => cut(Number(range.value));
+el("om").onclick = () => cut(100);
+el("lr").onclick = () => cut(0);
+el("both").onclick = () => cut(50);
+const frame = el("frame");
+const move = e => cut(Math.max(0, Math.min(100, 100 * (e.clientX - frame.getBoundingClientRect().left) / frame.clientWidth)));
+frame.onpointerdown = e => { frame.setPointerCapture(e.pointerId); move(e); };
+frame.onpointermove = e => { if (frame.hasPointerCapture(e.pointerId)) move(e); };
+if (rows.length) { show(); cut(50); }
+</script>
+</body>
+</html>

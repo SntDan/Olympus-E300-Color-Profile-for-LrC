@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Olympus E-300 — OM Workspace vs. Lightroom Classic</title>
+<style>
+*{box-sizing:border-box}
+body{background:#121417;color:#e6e8eb;font:14px/1.55 system-ui,-apple-system,Segoe UI,sans-serif;margin:auto;width:min(1080px,94vw);padding:20px 0 44px}
+header,nav{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+h1{margin:0;font-size:22px;font-weight:600}
+h2{font-size:16px;margin:22px 0 8px}
+select,button{font:inherit;color:inherit;background:#22262c;border:1px solid #3c424c;border-radius:6px;padding:5px 10px;cursor:pointer}
+figure{width:min(100%,96vh);position:relative;aspect-ratio:4/3;overflow:hidden;margin:14px auto 10px;cursor:ew-resize;touch-action:pan-y;user-select:none;border-radius:6px;background:#000}
+figure img{width:100%;position:absolute;inset:0;pointer-events:none}
+#cut{position:absolute;inset:0;overflow:hidden}
+figure span{position:absolute;top:10px;padding:3px 9px;background:#000b;color:#fff;border-radius:4px;font-size:12px}
+#bar{position:absolute;inset:0 auto 0 50%;background:#fff;width:2px;box-shadow:0 0 6px #000a}
+input[type=range]{accent-color:#8fd3a8;flex:1}
+table{width:100%;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;border-collapse:collapse;font-size:13px}
+td,th{padding:7px 8px;border-bottom:1px solid #2b3038}
+td:first-child,th:first-child{text-align:left}
+tbody tr:first-child{color:#8fd3a8;font-weight:600}
+p,small{color:#a4aab4}
+</style>
+</head>
+<body>
+<header>
+  <h1>Olympus E-300 · OM Workspace vs. Lightroom Classic</h1>
+  <select id="pair" aria-label="Select scene and profile"></select>
+</header>
+<figure id="frame">
+  <img id="right" alt="Lightroom Classic export">
+  <div id="cut"><img id="left" alt="OM Workspace export"></div>
+  <div id="bar"></div>
+  <span style="left:10px">OM Workspace (sRGB)</span>
+  <span id="title" style="right:10px"></span>
+</figure>
+<nav>
+  <button id="om">OM Only</button>
+  <input type="range" min="0" max="100" value="50" id="range" aria-label="Split position">
+  <button id="lr">LrC Only</button>
+  <button id="both">50 / 50</button>
+</nav>
+<p id="meta"></p>
+<h2>CIEDE2000 vs. OM Workspace (sRGB, 8x8 blocks)</h2>
+<div style="overflow:auto">
+  <table>
+    <thead>
+      <tr>
+        <th>Region</th><th>Blocks</th><th>Mean ΔE₀₀</th><th>Median</th><th>P90</th>
+        <th>ΔL*</th><th>Δa*</th><th>Δb*</th><th>ΔC*</th><th>Iso-L* ΔE₀₀</th><th>ΔHue</th>
+      </tr>
+    </thead>
+    <tbody id="stats"></tbody>
+  </table>
+</div>
+<small>
+  Drag the divider left/right to compare full-resolution sRGB exports aligned by sub-pixel translation.
+  Deltas are (LrC − OM) medians; positive ΔHue in Red shifts toward yellow/orange.
+  Sample scenes: Harbor Boat (rawsamples.ch, copyright-free sample) and Snow Landscape (raw.pixls.us #2878, CC0 1.0).
+</small>
+<script>
+const rows = /*DATA*/[];
+const el = id => document.getElementById(id);
+const pair = el("pair"), range = el("range");
+rows.forEach((r, i) => pair.add(new Option(`${r.title}  —  ${r.label}`, i)));
+function show() {
+  const r = rows[pair.value], a = r.align, [w, h] = r.source.size;
+  el("left").src = r.source.path;
+  el("right").src = r.export.path;
+  const zoom = Math.max(w / (w - 2 * a.edge), h / (h - 2 * a.edge));
+  el("left").style.transform = `scale(${zoom})`;
+  el("right").style.transform = `scale(${zoom}) translate(${(-100 * a.dx / w)}%,${(-100 * a.dy / h)}%)`;
+  el("title").textContent = `LrC · ${r.label}`;
+  el("meta").textContent =
+    `${w}x${h} sRGB | ${r.label} (As Shot WB, 0.00 EV) | ` +
+    `ECC shift ${a.dx.toFixed(2)}, ${a.dy.toFixed(2)} px (edge crop ${a.edge} px)`;
+  el("stats").replaceChildren();
+  for (const [region, v] of Object.entries(r.stats)) {
+    const tr = el("stats").insertRow();
+    const cols = [region, v.n.toLocaleString(),
+      ...[v.mean, v.median, v.p90, v.dL, v.da, v.db, v.dC, v.equal_L_median].map(x => x.toFixed(2)),
+      v.dh_degrees == null ? "—" : `${v.dh_degrees >= 0 ? "+" : ""}${v.dh_degrees.toFixed(2)}°`];
+    cols.forEach(c => { tr.insertCell().textContent = c; });
+  }
+}
+function cut(v) {
+  range.value = v;
+  el("cut").style.clipPath = `inset(0 ${100 - v}% 0 0)`;
+  el("bar").style.left = `${v}%`;
+  el("title").hidden = v > 82;
+  el("frame").querySelector("span").hidden = v < 18;
+}
+pair.onchange = show;
+range.oninput = () => cut(Number(range.value));
+el("om").onclick = () => cut(100);
+el("lr").onclick = () => cut(0);
+el("both").onclick = () => cut(50);
+const frame = el("frame");
+const move = e => cut(Math.max(0, Math.min(100, 100 * (e.clientX - frame.getBoundingClientRect().left) / frame.clientWidth)));
+frame.onpointerdown = e => { frame.setPointerCapture(e.pointerId); move(e); };
+frame.onpointermove = e => { if (frame.hasPointerCapture(e.pointerId)) move(e); };
+if (rows.length) { show(); cut(50); }
+</script>
+</body>
+</html>
