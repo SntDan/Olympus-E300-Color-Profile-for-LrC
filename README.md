@@ -11,7 +11,7 @@ An unofficial DNG Camera Profile (**`E-300 Standard`**) for **Olympus E-300 (Kod
 
 ## Installation & Usage
 
-1. Download [profiles/E-300 Standard.zip](profiles/E-300%20Standard.zip) (or the unpacked [profiles/E-300 Standard.dcp](profiles/E-300%20Standard.dcp)).
+1. Download `E-300 Standard.zip` (or the unpacked `E-300 Standard.dcp`) from [GitHub Releases](https://github.com/SntDan/Olympus-E300-Color-Profile-for-LrC/releases/latest) — or directly from [profiles/E-300 Standard.zip](profiles/E-300%20Standard.zip).
 2. Open an Olympus E-300 `.ORF` file in Lightroom Classic (**Develop** module).
 3. Open the **Profile Browser** → click **`+` → Import Profiles...** → select `E-300 Standard.zip`.
 4. Select **`E-300 Standard`** in the Profile Browser.
@@ -93,7 +93,7 @@ See [LICENSE](LICENSE) for full terms:
 
 ## 安装与使用
 
-1. 下载 [profiles/E-300 Standard.zip](profiles/E-300%20Standard.zip)（或解压后的 [profiles/E-300 Standard.dcp](profiles/E-300%20Standard.dcp)）。
+1. 从 [GitHub Releases](https://github.com/SntDan/Olympus-E300-Color-Profile-for-LrC/releases/latest) 下载 `E-300 Standard.zip`（或解压后的 `E-300 Standard.dcp`），也可直接下载仓库中的 [profiles/E-300 Standard.zip](profiles/E-300%20Standard.zip)。
 2. 在 Lightroom Classic「修改照片」模块打开 E-300 `.ORF` 照片。
 3. 打开右侧「配置文件浏览器」→ 点击 **「+」→「导入配置文件」** → 选择 `E-300 Standard.zip`。
 4. 选择 **`E-300 Standard`** 配置文件。
