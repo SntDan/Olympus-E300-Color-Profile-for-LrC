@@ -21,10 +21,10 @@ An unofficial DNG Camera Profile (**`E-300 Standard`**) for **Olympus E-300 (Kod
 
 ## Real-World Comparison (vs. OM Workspace sRGB)
 
-![OM Workspace vs. Adobe Color vs. E-300 Standard CIEDE2000 Heatmaps](results/comparison.png)
+- **Interactive drag-to-compare page (live on GitHub Pages)**: [OM Workspace vs. Adobe Color & E-300 Standard](https://sntdan.github.io/Olympus-E300-Color-Profile-for-LrC/)
+- Local offline viewer & metrics: [results/comparison.html](results/comparison.html), [compare.py](compare.py), [results/comparison.json](results/comparison.json)
 
-- Interactive split-screen viewer (open locally with the `results/` folder): [results/comparison.html](results/comparison.html)
-- Comparison script & metrics: [compare.py](compare.py), [results/comparison.json](results/comparison.json)
+![OM Workspace vs. Adobe Color vs. E-300 Standard CIEDE2000 Heatmaps](results/comparison.png)
 
 > **sRGB vs. Adobe RGB Export Note**
 > All comparisons are evaluated in **sRGB** (embedded IEC 61966-2.1 ICC profile, full resolution, `0.00 EV`, As Shot WB, all sliders at `0`). Because the Harbor Boat `.ORF` was shot with in-camera Color Space set to Adobe RGB, OM Workspace defaults to exporting it in Adobe RGB unless explicitly switched to **sRGB**. Exporting both OM Workspace and Lightroom Classic in **sRGB** avoids introducing color-space conversion differences into the comparison.
@@ -103,7 +103,8 @@ See [LICENSE](LICENSE) for full terms:
 
 ## 实拍对比说明（sRGB）
 
-上方热力图（[results/comparison.png](results/comparison.png)）与交互式滑动对比页（[results/comparison.html](results/comparison.html)）分别展示了 Lightroom Classic 默认 **Adobe Color** 与本配置文件 **`E-300 Standard`** 相对 OM Workspace **sRGB** 直出的色差分布。
+- **在线拖拽对比页（GitHub Pages）**：[打开 OM Workspace vs. Adobe Color / E-300 Standard 交互对比](https://sntdan.github.io/Olympus-E300-Color-Profile-for-LrC/)（默认并排显示码头船两组对齐后的拖拽对比，支持同步滑动与切换雪景）
+- 上方热力图（[results/comparison.png](results/comparison.png)）与本地离线对比页（[results/comparison.html](results/comparison.html)）分别展示了 Lightroom Classic 默认 **Adobe Color** 与本配置文件 **`E-300 Standard`** 相对 OM Workspace **sRGB** 直出的色差分布。
 
 > **关于 sRGB 与 Adobe RGB 的说明**
 > 码头原片在机内拍摄时色彩空间设为 Adobe RGB，因此在 OM Workspace 中默认导出会带 Adobe RGB ICC（色彩空间转换本身就会引入约 1.66 ΔE₀₀ 差异）。本项目所有对比图（`results/*_srgb.jpg`）均统一在 OM Workspace 和 Lightroom Classic 中以 **sRGB**（嵌入 IEC 61966-2.1 ICC、原尺寸、0.00 EV、原照白平衡、其余滑块归零）导出，以确保在相同色彩空间下对比。
