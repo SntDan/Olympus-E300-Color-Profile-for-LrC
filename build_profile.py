@@ -27,7 +27,7 @@ from white_balance import ANCHORS, fit_triple
 ROOT = Path(__file__).resolve().parent
 DEFAULT_DLL = Path("C:/Program Files (x86)/OMDS/OM Workspace/OlyLaurel.dll")
 MODEL = "Olympus E-300"
-PROFILE_NAME = "E-300 Standard V3"
+PROFILE_NAME = "E-300 Standard"
 ISO_TABLES = {100: 0x2ACA90, 200: 0x2AAA60, 400: 0x2AC450, 800: 0x2AB000, 1600: 0x2AB1E0}
 PROFILE_COPYRIGHT = (
     "Unofficial E-300 profile, CC BY-NC-SA 4.0, "
@@ -524,14 +524,10 @@ def main():
     parser.add_argument("--dll", type=Path, default=DEFAULT_DLL, help="Path to local OlyLaurel.dll")
     parser.add_argument("--iso", type=int, choices=ISO_TABLES, default=100, help="Shadow chroma tier")
     parser.add_argument("--dual", action="store_true", help="Use A/D65 calibration for older readers")
-    parser.add_argument("--name", help="Override the automatically named DCP")
+    parser.add_argument("--name", default=PROFILE_NAME, help="DCP ProfileName")
     parser.add_argument("--out", type=Path, default=ROOT / "exports", help="Output directory")
     parser.add_argument("--manifest", action="store_true", help="Write local JSON manifest to extracted/")
     args = parser.parse_args()
-    if not args.name:
-        preset = " Dual" if args.dual else " Multi WB"
-        tier = "100-200" if args.iso <= 200 else str(args.iso)
-        args.name = f"{PROFILE_NAME}{preset} ISO {tier}"
     require(args.name.isascii() and Path(args.name).name == args.name, "Use a plain ASCII profile name")
 
     orf_paths = args.files or sorted((ROOT / "samples").glob("*.ORF"))
