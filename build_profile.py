@@ -22,10 +22,13 @@ from scipy.ndimage import map_coordinates
 from skimage.color import deltaE_ciede2000, rgb2lab
 from tifffile import tifffile as tf
 
+from white_balance import ANCHORS, fit_triple
+
 ROOT = Path(__file__).resolve().parent
 DEFAULT_DLL = Path("C:/Program Files (x86)/OMDS/OM Workspace/OlyLaurel.dll")
 MODEL = "Olympus E-300"
-PROFILE_NAME = "E-300 Standard"
+PROFILE_NAME = "E-300 Standard V3"
+ISO_TABLES = {100: 0x2ACA90, 200: 0x2AAA60, 400: 0x2AC450, 800: 0x2AB000, 1600: 0x2AB1E0}
 PROFILE_COPYRIGHT = (
     "Unofficial E-300 profile, CC BY-NC-SA 4.0, "
     "not affiliated with OM Digital Solutions or Adobe"
@@ -68,6 +71,13 @@ ILLUMINANTS = (
     (5300, 0x020A, 0x010A),
     (6000, 0x020B, 0x010B),
     (7500, 0x020D, 0x010D),
+)
+
+# The three fluorescent presets must stay out of the continuous-light fit.
+ALL_PRESETS = ILLUMINANTS + (
+    ("FL4000", 0x0206, 0x0106),
+    ("FL4500", 0x0208, 0x0108),
+    ("FL6600", 0x020C, 0x010C),
 )
 
 # Six-color RGBCMY basis matrices.
@@ -156,7 +166,8 @@ def read_orf(path):
     mn = read_makernote(data)
     require(mn[0x0207][2].startswith(b"D4041"), f"Expected camera ID D4041: {path.name}")
     ip = read_ifd(data, data.index(mn[0x2040][2]))
-    require(tag_int(ip, 0x0617) == 1 and 0x0259 not in ip, "Unverified E-300 tone variant")
+    require(tag_int(ip, 0x0617) == 1 and not ip.keys() & {0x0259, 0x0351, 0x0400, 0x0422, 0x0423},
+            f"Unverified E-300 tone or chroma variant in {path.name}")
 
     serial = path.name
     if 0x2010 in mn:
@@ -167,9 +178,15 @@ def read_orf(path):
     def i16(tag):
         return np.frombuffer(ip[tag][2], "<i2").astype(int)
 
-    mats = np.array([i16(m_tag).reshape(3, 3) for _, m_tag, _ in ILLUMINANTS], dtype=float)
+    # K_LINEAR and the YC stage assume this 12-bit, unity-gain processing path.
+    expected = {0x0600: [63]*4, 0x0610: [256], 0x011F: [256],
+                0x0602: [96, 4096, 2944, 4096, 16, 128]}
+    for tag, values in expected.items():
+        require(tag in ip and i16(tag).tolist() == values, f"Unexpected {tag:#06x} in {path.name}")
+    require(i16(0x0611)[0] == 12, f"Unexpected sensor depth in {path.name}")
+    mats = np.array([i16(m_tag).reshape(3, 3) for _, m_tag, _ in ALL_PRESETS], dtype=float)
     require(np.all(mats.sum(axis=2) == 256), f"Unexpected matrix row sum in {path.name}")
-    wbs = np.array([i16(wb_tag) for _, _, wb_tag in ILLUMINANTS], dtype=float)
+    wbs = np.array([i16(wb_tag) for _, _, wb_tag in ALL_PRESETS], dtype=float)
     six_color = np.array([i16(0x0340), i16(0x0341)], dtype=int)
     require(six_color.shape == (2, 6), "Unexpected six-color tag shape")
     return dict(
@@ -196,8 +213,8 @@ def load_camera_data(paths):
     return parsed, mean_mats, mean_wbs, coeff, len(by_body)
 
 
-def read_om_tables(dll_path):
-    """Read standard tone curve and ISO 100/200 chroma suppression parameters from local DLL."""
+def read_om_tables(dll_path, iso=100):
+    """Read standard tone curve and ISO-specific chroma suppression parameters from local DLL."""
     data = dll_path.read_bytes()
     require(sha256(data).hexdigest() == DLL_HASH,
             "Local OlyLaurel.dll checksum differs from verified OM Workspace 2.3 build")
@@ -221,8 +238,8 @@ def read_om_tables(dll_path):
     curve = (words[1:] ^ words[0]).ravel()
     require(sha256(curve.tobytes()).hexdigest() == CURVE_HASH, "Tone curve checksum mismatch")
 
-    # ISO 100/200 default chroma suppression parameters (12-bit shifted to 16-bit internal range).
-    slope, low = unpack_from("<hxxH", pe.get_data(0x2ACA90 + 0x50, 6))
+    # ISO-dependent chroma suppression parameters (12-bit shifted to 16-bit internal range).
+    slope, low = unpack_from("<hxxH", pe.get_data(ISO_TABLES[iso] + 0x50, 6))
     chroma = ChromaParams(
         low=low << 4,
         low_slope=-(slope >> 2) if slope > 0 else slope,
@@ -234,6 +251,7 @@ def read_om_tables(dll_path):
 
 def fit_dng_matrices(mean_mats, mean_wbs):
     """Derive ForwardMatrix1/2 and standalone ColorMatrix1/2 purely from E-300 MakerNotes."""
+    mean_mats, mean_wbs = mean_mats[:len(ILLUMINANTS)], mean_wbs[:len(ILLUMINANTS)]
     u1, u2 = 1e6 / 2856.0, 1e6 / 6504.0
     mireds = np.array([1e6 / t for t, _, _ in ILLUMINANTS], dtype=float)
     gs = np.clip((mireds - u2) / (u1 - u2), 0.0, 1.0)
@@ -332,22 +350,39 @@ def build_tone_curve(tone_lin, k=K_LINEAR, active_knots=246):
                     max_pchip_error=err_pchip)
 
 
-def build_look_table(chroma, curve_u16, tone_lin, k=K_LINEAR, hues=144, sats=49, levels=64):
+def yc_output(encoded, chroma):
+    """Signed F010 code values to sRGB [0,1] through the flat-detail Y/Cr/Cb stage."""
+    def div14(x):
+        # Both matrix products truncate toward zero, even for negative values.
+        return np.sign(x) * (np.abs(x) >> 14)
+
+    forward = np.array([[4897, 9611, 1876], [8192, -6860, -1332], [-2764, -5428, 8192]])
+    inverse = np.array([[16384, 22970, 0], [16384, -11700, -5638], [16384, 0, 29032]])
+    rgb = np.rint(encoded).astype(np.int64)
+    yc = div14(rgb @ forward.T).clip([0, -32768, -32768], [65535, 32767, 32767])
+    peak = np.maximum(rgb.max(axis=-1), yc[..., 0])
+    gain = (65535 - chroma.loss(peak).astype(np.int64)) >> 1
+    # This step uses a signed arithmetic shift, unlike the matrix products.
+    yc[..., 1:] = (yc[..., 1:] * gain[..., None]) >> 15
+    return div14(yc @ inverse.T).clip(0, 65535) / 65535.0
+
+
+def om_output(linear, curve_u16, chroma):
+    """Interpolate the signed tone response before quantizing at the YC input."""
+    enc = np.sign(linear) * np.interp(np.abs(linear) * 65535.0, np.arange(len(curve_u16)), curve_u16)
+    return yc_output(enc, chroma)
+
+
+def build_look_table(chroma, curve_u16, tone_lin, k=K_LINEAR, hues=144, sats=49, levels=128):
     """3D ProfileLookTable (DNG 51108=1, sRGB V) combining chroma suppression and tone pre-inversion."""
     m = srgb_to_prophoto()
     m_inv = np.linalg.inv(m)
-    axis = np.arange(len(curve_u16), dtype=float)
     v, h, s = np.meshgrid(np.linspace(0.0, 1.0, levels), np.arange(hues) / hues,
                           np.linspace(0.0, 1.0, sats), indexing="ij")
     v[0] = 1e-4
     rgb_lrc = hsv_to_rgb(np.stack((h, s, srgb_decode(v)), axis=-1))
     lin_s = (rgb_lrc / k) @ m_inv.T
-    enc = np.sign(lin_s) * np.interp(np.abs(lin_s) * 65535.0, axis, curve_u16)
-    y = enc @ np.array([4897, 9611, 1876]) / 16384.0
-    peak = np.maximum(enc.max(axis=-1), np.clip(y, 0.0, 65535.0))
-    loss = chroma.loss(peak) / 65535.0
-    out_enc = enc + (y[..., None] - enc) * loss[..., None]
-    out_lin_s = np.sign(out_enc) * srgb_decode(np.clip(np.abs(out_enc) / 65535.0, 0.0, 1.0))
+    out_lin_s = srgb_decode(om_output(lin_s, curve_u16, chroma))
     q_lrc = k * invert_adobe_hp(np.clip(out_lin_s @ m.T, 0.0, 1.0), tone_lin)
     mapped = rgb_to_hsv(q_lrc)
     dh = (360.0 * (mapped[..., 0] - h) + 180.0) % 360.0 - 180.0
@@ -378,24 +413,29 @@ def encode_srational_matrix(mat, denom=1_000_000):
     return (10, 9, b"".join(pack("<ii", int(v), denom) for v in fixed.flat))
 
 
-def build_and_audit_dcp(title, cm1, cm2, fm1, fm2, xy, hsm, lut):
+def build_and_audit_dcp(title, cm, fm, xy, hsm, lut):
+    triple = len(cm) == 3
+    lights = (255, 255, 255) if triple else (17, 21)
+    require(cm.shape == fm.shape == (len(lights), 3, 3), "Invalid calibration count")
     tags = {
         50708: (2, len(MODEL) + 1, MODEL.encode("ascii") + b"\0"),
-        50721: encode_srational_matrix(cm1),
-        50722: encode_srational_matrix(cm2),
-        50778: (3, 1, pack("<H", 17)),
-        50779: (3, 1, pack("<H", 21)),
         50936: (2, len(title) + 1, title.encode("ascii") + b"\0"),
         50940: (11, xy.size, xy.tobytes()),
         50941: (4, 1, pack("<I", 3)),
         50942: (2, len(PROFILE_COPYRIGHT) + 1, PROFILE_COPYRIGHT.encode("ascii") + b"\0"),
-        50964: encode_srational_matrix(fm1),
-        50965: encode_srational_matrix(fm2),
         51110: (4, 1, pack("<I", 1)),
     }
     h, s, _ = hsm.shape
     tags[50937] = (4, 3, pack("<III", h, s, 1))
-    tags[50938] = tags[50939] = (11, hsm.size, hsm.tobytes())
+    for i, light in enumerate(lights):
+        tags[(50778, 50779, 52529)[i]] = (3, 1, pack("<H", light))
+        tags[(50721, 50722, 52531)[i]] = encode_srational_matrix(cm[i])
+        tags[(50964, 50965, 52532)[i]] = encode_srational_matrix(fm[i])
+        tags[(50938, 50939, 52537)[i]] = (11, hsm.size, hsm.tobytes())
+        if triple:
+            # DNG IlluminantData type 0: little-endian SHORT plus two unsigned rationals.
+            x, y = np.rint(ANCHORS[i] * 1_000_000).astype(int)
+            tags[52533 + i] = (7, 18, pack("<HIIII", 0, x, 1_000_000, y, 1_000_000))
     lv, lh, ls, _ = lut.shape
     tags[50981] = (4, 3, pack("<III", lh, ls, lv))
     tags[50982] = (11, lut.size, lut.tobytes())
@@ -413,21 +453,27 @@ def build_and_audit_dcp(title, cm1, cm2, fm1, fm2, xy, hsm, lut):
     require(chk["ProfileCopyright"] == PROFILE_COPYRIGHT, "Copyright mismatch")
     require("ProfileCalibrationSignature" not in chk and "BaselineExposureOffset" not in chk,
             "Unexpected optional tag present")
-    require(chk["CalibrationIlluminant1"] == 17 and chk["CalibrationIlluminant2"] == 21, "Illuminants")
     require(chk["DefaultBlackRender"] == 1 and chk["ProfileLookTableEncoding"] == 1, "Render flags")
-    for key in ("ColorMatrix1", "ColorMatrix2", "ForwardMatrix1", "ForwardMatrix2"):
-        pairs = np.array(chk[key]).reshape(9, 2)
-        m = (pairs[:, 0] / pairs[:, 1]).reshape(3, 3)
-        require(np.linalg.det(m) > 0.3, f"Poorly conditioned {key}")
-        if key.startswith("ForwardMatrix"):
-            np.testing.assert_allclose(m.sum(axis=1), SRGB_XYZ.sum(axis=1), atol=2e-6)
+    for i, light in enumerate(lights):
+        require(chk[f"CalibrationIlluminant{i+1}"] == light, "Illuminant mismatch")
+        if triple:
+            # Some tifffile releases do not name IlluminantData3.
+            payload = chk.get(f"IlluminantData{i+1}", chk.get(str(52533 + i)))
+            kind, x, dx, y, dy = unpack_from("<HIIII", payload)
+            require(kind == 0 and [x/dx, y/dy] == ANCHORS[i].tolist(), "White point mismatch")
+        for key, expected in (("ColorMatrix", cm[i]), ("ForwardMatrix", fm[i])):
+            pairs = np.array(chk[f"{key}{i+1}"]).reshape(9, 2)
+            m = (pairs[:, 0] / pairs[:, 1]).reshape(3, 3)
+            np.testing.assert_allclose(m, expected, atol=5.1e-7)
+            require(np.linalg.det(m) > 0.3, f"Poorly conditioned {key}")
+            if key == "ForwardMatrix":
+                np.testing.assert_allclose(m.sum(axis=1), SRGB_XYZ.sum(axis=1), atol=2e-6)
+        np.testing.assert_array_equal(np.asarray(chk[f"ProfileHueSatMapData{i+1}"]).reshape(hsm.shape), hsm)
     xy_rd = np.asarray(chk["ProfileToneCurve"]).reshape(-1, 2)
     require(len(xy_rd) == 256 and np.all(np.diff(xy_rd[:, 0]) > 0) and np.all(np.diff(xy_rd[:, 1]) >= 0),
             "Tone curve invalid")
     np.testing.assert_array_equal(xy_rd[[0, -1]], [[0, 0], [1, 1]])
     require(tuple(chk["ProfileHueSatMapDims"]) == (*hsm.shape[:2], 1), "HueSatMap dims")
-    for key in ("ProfileHueSatMapData1", "ProfileHueSatMapData2"):
-        np.testing.assert_array_equal(np.asarray(chk[key]).reshape(hsm.shape), hsm)
     require(tuple(chk["ProfileLookTableDims"]) == (lh, ls, lv), "LookTable dims")
     require(np.isfinite(lut).all() and (lut[..., 1:] >= 0).all() and (lut[:, :, 0, 2] == 1).all(),
             "Invalid LookTable")
@@ -435,17 +481,13 @@ def build_and_audit_dcp(title, cm1, cm2, fm1, fm2, xy, hsm, lut):
     return out, sorted(chk.keys())
 
 
-def verify_100k(lut, xy, chroma, curve_u16, k=K_LINEAR):
+def evaluate_look_table(srgb, lut, xy, chroma, curve_u16, k=K_LINEAR):
+    """Simulate the LookTable and a natural cubic ProfileToneCurve, excluding upstream stages."""
     m = srgb_to_prophoto()
     m_inv = np.linalg.inv(m)
-    axis = np.arange(len(curve_u16), dtype=float)
-    f_curve = lambda u: np.interp(np.clip(u, 0.0, 1.0), xy[:, 0], xy[:, 1])
+    spline = CubicSpline(xy[:, 0], xy[:, 1], bc_type="natural")
     lv, lh, ls, _ = lut.shape
     lut_pad = np.concatenate([lut, lut[:, 0:1]], axis=1)
-
-    rng = np.random.default_rng(300)
-    srgb = rng.random((100000, 3))
-    srgb *= srgb_decode(rng.random((len(srgb), 1))) / srgb.max(-1, keepdims=True)
     hsv = rgb_to_hsv((srgb * k) @ m.T)
     hsv[:, 2] = srgb_encode(hsv[:, 2])
     q_idx = hsv[:, [2, 0, 1]].T * np.array([lv - 1, lh, ls - 1])[:, None]
@@ -453,42 +495,61 @@ def verify_100k(lut, xy, chroma, curve_u16, k=K_LINEAR):
     hsv[:, 0] = (hsv[:, 0] + mod[:, 0] / 360.0) % 1.0
     hsv[:, 1:] = np.clip(hsv[:, 1:] * mod[:, 1:], 0.0, 1.0)
     hsv[:, 2] = srgb_decode(hsv[:, 2])
-    out_dcp = srgb_encode(np.clip(apply_adobe_hp(hsv_to_rgb(hsv), f_curve) @ m_inv.T, 0.0, 1.0)) * 255.0
-
-    enc_om = np.interp(srgb * 65535.0, axis, curve_u16)
-    y_om = enc_om @ np.array([4897, 9611, 1876]) / 16384.0
-    pk_om = np.maximum(enc_om.max(axis=-1), np.clip(y_om, 0.0, 65535.0))
-    ls_om = chroma.loss(pk_om) / 65535.0
-    out_om = np.clip(enc_om + (y_om[..., None] - enc_om) * ls_om[..., None], 0.0, 65535.0) / 257.0
-    err = np.abs(out_dcp - out_om).max(axis=1)
-    de = deltaE_ciede2000(rgb2lab((out_om / 255.0).reshape(-1, 1, 3))[:, 0],
-                          rgb2lab((out_dcp / 255.0).reshape(-1, 1, 3))[:, 0])
+    mapped = apply_adobe_hp(hsv_to_rgb(hsv), lambda u: spline(u).clip(0.0, 1.0))
+    out_dcp = srgb_encode((mapped @ m_inv.T).clip(0.0, 1.0))
+    out_om = om_output(srgb, curve_u16, chroma)
+    err = np.abs(out_dcp - out_om).max(axis=1) * 255.0
+    de = deltaE_ciede2000(rgb2lab(out_om), rgb2lab(out_dcp))
+    require(np.isfinite(de).all(), "Non-finite LookTable simulation")
     return dict(samples=len(srgb),
                 err_8bit_p50_95_99_100=np.percentile(err, [50, 95, 99, 100]).tolist(),
                 deltaE00_p50_95_99=np.percentile(de, [50, 95, 99]).tolist())
+
+
+def verify_100k(lut, xy, chroma, curve_u16, k=K_LINEAR):
+    rng = np.random.default_rng(300)
+    srgb = rng.random((100000, 3))
+    srgb *= srgb_decode(rng.random((len(srgb), 1))) / srgb.max(-1, keepdims=True)
+    stats = evaluate_look_table(srgb, lut, xy, chroma, curve_u16, k)
+    # Stress colors with negative sRGB channels that still fit inside ProPhoto.
+    edge = np.random.default_rng(301).uniform(-0.1, 1.0, (150000, 3))
+    edge = edge[(edge.min(axis=1) < 0) & ((edge @ srgb_to_prophoto().T).min(axis=1) > 0)]
+    stats["signed"] = evaluate_look_table(edge, lut, xy, chroma, curve_u16, k)
+    return stats
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("files", nargs="*", type=Path, help="E-300 ORF files (default: samples/*.ORF)")
     parser.add_argument("--dll", type=Path, default=DEFAULT_DLL, help="Path to local OlyLaurel.dll")
-    parser.add_argument("--name", type=str, default=PROFILE_NAME, help="DCP ProfileName")
-    parser.add_argument("--out", type=Path, default=ROOT / "profiles", help="Output directory")
+    parser.add_argument("--iso", type=int, choices=ISO_TABLES, default=100, help="Shadow chroma tier")
+    parser.add_argument("--dual", action="store_true", help="Use A/D65 calibration for older readers")
+    parser.add_argument("--name", help="Override the automatically named DCP")
+    parser.add_argument("--out", type=Path, default=ROOT / "exports", help="Output directory")
     parser.add_argument("--manifest", action="store_true", help="Write local JSON manifest to extracted/")
     args = parser.parse_args()
+    if not args.name:
+        preset = " Dual" if args.dual else " Multi WB"
+        tier = "100-200" if args.iso <= 200 else str(args.iso)
+        args.name = f"{PROFILE_NAME}{preset} ISO {tier}"
+    require(args.name.isascii() and Path(args.name).name == args.name, "Use a plain ASCII profile name")
 
     orf_paths = args.files or sorted((ROOT / "samples").glob("*.ORF"))
     require(len(orf_paths) > 0, "No E-300 ORF files found. Pass ORF paths or place them in samples/.")
 
     parsed, mean_mats, mean_wbs, coeff, unique_bodies = load_camera_data(orf_paths)
-    curve_u16, chroma = read_om_tables(args.dll)
+    curve_u16, chroma = read_om_tables(args.dll, args.iso)
     tone_lin = srgb_decode(curve_u16.astype(float) / 65535.0)
     xy, curve_stats = build_tone_curve(tone_lin)
     cm1, cm2, fm1, fm2, _, _ = fit_dng_matrices(mean_mats, mean_wbs)
+    cm, fm = np.stack([cm1, cm2]), np.stack([fm1, fm2])
+    if not args.dual:
+        cm, fitted = fit_triple(mean_mats, mean_wbs, cm)
+        fm = SRGB_XYZ @ fitted
     hsm = build_hue_sat_map(coeff)
     lut = build_look_table(chroma, curve_u16, tone_lin)
 
-    out_bytes, tag_names = build_and_audit_dcp(args.name, cm1, cm2, fm1, fm2, xy, hsm, lut)
+    out_bytes, tag_names = build_and_audit_dcp(args.name, cm, fm, xy, hsm, lut)
     lut_check = verify_100k(lut, xy, chroma, curve_u16)
 
     args.out.mkdir(parents=True, exist_ok=True)
@@ -505,6 +566,8 @@ def main():
         meta_dir.mkdir(exist_ok=True)
         meta = dict(
             profile=args.name,
+            iso=args.iso,
+            illuminants=len(cm),
             sha256=sha256(out_bytes).hexdigest(),
             unique_camera_bodies=unique_bodies,
             inputs=[dict(file=r["file"], sha256=r["sha256"]) for r in parsed],
@@ -518,7 +581,8 @@ def main():
     print(f"Built {dcp_path.name} ({len(out_bytes):,} bytes, sha256={sha256(out_bytes).hexdigest()[:16]}...)")
     print(f"ZIP:  {zip_path.name} ({zip_path.stat().st_size:,} bytes) | bodies={unique_bodies}")
     print(f"Tags: {tag_names}")
-    print(f"100k: dE00 p50/95/99 = {[round(x, 4) for x in lut_check['deltaE00_p50_95_99']]}")
+    for label, check in (("sRGB", lut_check), ("Signed", lut_check["signed"])):
+        print(f"{label} ({check['samples']}): dE00 p50/95/99 = {np.round(check['deltaE00_p50_95_99'], 4)}")
 
 
 if __name__ == "__main__":

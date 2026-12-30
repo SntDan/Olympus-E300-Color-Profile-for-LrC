@@ -41,6 +41,16 @@ An unofficial DNG Camera Profile (**`E-300 Standard`**) for **Olympus E-300 (Kod
 
 ---
 
+## V3 Multi WB candidate
+
+The checked-in profile, photos and table above describe the original release. The current builder writes a separate V3 candidate to `exports/`. It leaves `profiles/` intact. The single-body V3 build was checked in Lightroom Classic 15.1.1. The published multi-body profile and examples above are unchanged.
+
+One profile covers multiple white balances. Three custom xy anchors blend three calibrations using the selected white point, including tint. The fit uses nine continuous-light and three fluorescent presets from the ORF. The anchors are interpolation parameters, not measured lamp spectra. Changing the profile may change the displayed Kelvin and Tint at As Shot. Keep As Shot selected when comparing. The reader must support DNG 1.6 custom illuminants. Use `--dual` for A/D65 compatibility.
+
+V3 models signed Y/Cr/Cb clipping and fixed-point chroma gain, and uses a 144 × 49 × 128 LookTable. Synthetic tests use a natural cubic tone spline and report in-gamut and signed-input errors separately. They isolate the table and curve. To compare matrix interpolation separately, run `check_white_balance.py` with the same ORFs. Its 20,000 synthetic colors per preset evaluate the calibration targets, not independent photographs. The 160 intermediate gain pairs use the nearest continuous-light preset as a proxy. This test isolates matrix interpolation, so it excludes reader rounding, RAW development and the actual OM switch logic.
+
+On one body the mean of 12 preset medians (ΔE00) went from 0.2730 in V2 to 0.2569 in V3. The intermediate proxy went from 0.2283 to 0.2116. The 3000 K, 3900 K and FL4500 presets regressed. Two ISO 100 daylight shots helped select the anchors. For those images, median ΔE00 against OM JPEGs at 8×8 pixels per block was 0.449 → 0.460 and 0.527 → 0.489 respectively (V2 → V3, Lightroom 16-bit sRGB TIFF). These are tuning examples, not independent validation. To reproduce the comparison, import a separate copy per profile with As Shot XMP and omit numeric Temperature and Tint. Verify their rendered values in the export.
+
 ## Rebuild Locally & Customize for Your Camera Body
 
 Factory-calibrated matrices stored in E-300 `.ORF` files vary slightly (~2–5%) from body to body. The published `E-300 Standard.dcp` averages public multi-body samples; if you want a profile matched to your own E-300 body, you can rebuild it locally:
@@ -52,26 +62,24 @@ Factory-calibrated matrices stored in E-300 `.ORF` files vary slightly (~2–5%)
 3. **Install Python 3.12 dependencies**: `numpy`, `scipy`, `pefile`, `tifffile`, `matplotlib`, `scikit-image` (plus `opencv-python` and `Pillow` for `compare.py`).
 
 ```powershell
-# Rebuild using all E-300 ORFs in samples/ (automatically deduplicated per camera serial)
+# Generate V3 for all bodies in samples/ or for a single body
 python -B build_profile.py
+python -B build_profile.py "path/to/your_e300_photo.ORF"
+python -B check_white_balance.py "path/to/your_e300_photo.ORF"
 
-# Build a custom profile tailored to your own E-300 body
-python -B build_profile.py "path/to/your_e300_photo.ORF" --name "E-300 Standard Custom"
+# Compare Lightroom exports to one OM reference. Prints JSON without changing results/
+python -B compare.py "om.tif" "original.tif" "v3.tif"
 
-# Re-run the comparison report & heatmaps on results/
+# Regenerate the original JPEG comparison page
 python -B compare.py
 ```
 
----
+## Known limitations and validation
 
-## Known Limitations & Trade-offs
-
-- **Single ISO Profile & High-ISO Shadow Color Noise**: DNG camera profiles cannot switch automatically based on ISO. As a practical compromise to avoid shipping separate per-ISO profiles, this profile uses the ISO 100/200 shadow-chroma curve for all shots. OM Workspace applies stronger shadow desaturation at higher ISOs to hide CCD color noise. With this profile, ISO 400 behaves identically above `20/255` and differs only slightly in near-black shadows (`< 20/255`, ≤ 0.81 ΔE₀₀). At **ISO 800 / 1600**, however, shadows are not aggressively desaturated as in OM Workspace, so shadow color noise will look more noticeable—use Lightroom Classic's **Color Noise Reduction** as needed.
-- **Illuminants**: DNG supports dual-illuminant (2856 K / 6504 K) interpolation. Continuous-spectrum lighting (daylight, tungsten) matches closely, while discontinuous spectra such as fluorescent lighting may differ slightly from OM Workspace's dedicated fluorescent matrices.
-- **Spatial Processing & In-Camera Picture Modes**: DCP profiles only perform per-pixel color and tone mapping. Demosaicing, sharpening, local detail processing, and in-camera Vivid / Contrast / Saturation overrides are not replicated.
-- **Unit-to-Unit Matrix Variation**: Different E-300 bodies carry slightly different factory matrices (~2–5%); rebuilding with your own `.ORF` files removes this variance.
-
----
+- **ISO** — Default 100/200. Optional `--iso 400`, `--iso 800` or `--iso 1600` selects a different shadow chroma curve at build time. DCP does not switch ISO tiers automatically. At ISO 400 the threshold stays near 20/255, but more chroma survives below it than at ISO 100. The 800 and 1600 thresholds rise to about 40 and 60/255.
+- **White balance** — Interpolation cannot reproduce every discrete OM preset or distinguish different spectra with the same white point. The original release uses only two illuminants. See [DNG 1.7.1, chapter 6](https://helpx.adobe.com/camera-raw/desktop/dng-and-file-formats/digital-negative.html) and [DNG SDK white-point weights](https://android.googlesource.com/platform/external/dng_sdk/+/52ff589c0c55941630811c5f1af165ed7c6a63e5/source/dng_xy_coord.cpp).
+- **Body and spatial processing** — Rebuild from one body to avoid averaging factory matrices. Demosaicing, local contrast, lens shading, denoising, sharpening and picture-mode overrides are outside this profile.
+- **Comparison** — Export matching full-size, upright sRGB files with embedded ICC and no output sharpening. Prefer uncompressed interleaved RGB TIFF at the same bit depth (8 or 16). The explicit-path comparison reports 8/16/32 px blocks and available XMP settings. Verify As Shot, zero exposure, crop and detail settings before interpreting differences.
 
 ## License & Sample Attribution
 
@@ -121,6 +129,16 @@ See [LICENSE](LICENSE) for full terms:
 
 ---
 
+## V3 Multi WB 测试版
+
+仓库内的 `profiles/`、对比照片和上方实拍指标均属于原发布版。当前脚本将 V3 写入 `exports/`，保留原版。已用 Lightroom Classic 15.1.1 检查 V3 单机版。
+
+同一份 DCP 随白平衡变化。脚本读取 9 组连续光源和 3 组荧光灯矩阵，拟合 3 组标定参数，依据白点的色温和色调共同插值。三个自定义白点用于控制插值，不代表实测灯光光谱。切换配置文件后，原照白平衡的色温或色调读数可能变化。比较时请保留「原照」。读取器需要支持 DNG 1.6 自定义光源。如有兼容问题，可加 `--dual` 构建 A/D65 双光源版。
+
+V3 模拟带符号的 Y/Cr/Cb 限幅和定点色度增益，LookTable 加密到 144 × 49 × 128。构建自检采用自然三次样条，分别统计普通颜色和含负通道的压力样本，仅衡量查表与曲线误差。`check_white_balance.py` 单独评估矩阵插值，每档使用 20,000 个合成颜色。另取 160 组中间增益，以最近的连续光源预设近似目标。这项测试不包含软件取整、解码和 OM 实际切换逻辑。
+
+单机测试中，12 档 ΔE00 中位数的均值从 V2 的 0.2730 降到 V3 的 0.2569，中间增益从 0.2283 降到 0.2116。3000 K、3900 K 和 FL4500 有回退。选取白点时参考了两张 ISO 100 日光实拍，LrC 导出 16 位 sRGB TIFF，配准后按 8×8 像素分块，与 OM JPEG 的 ΔE00 中位数分别从 0.449 变为 0.460、从 0.527 变为 0.489。这两张图参与调校，不能替代独立实拍验证。复测时为每个配置文件分别导入 ORF 副本，在 XMP 中指定原照白平衡并省略色温和色调数值，导出后核对实际读数。
+
 ## 本地重建与单机定制
 
 不同 E-300 机身出厂矩阵存在约 2–5% 差异，仓库中的 `E-300 Standard.dcp` 取自公开多机身均值。如需自行重建或用自己拍摄的 ORF 生成匹配单机矩阵的版本：
@@ -130,26 +148,24 @@ See [LICENSE](LICENSE) for full terms:
 3. 安装 Python 3.12 依赖：`numpy`、`scipy`、`pefile`、`tifffile`、`matplotlib`、`scikit-image`（运行 `compare.py` 另需 `opencv-python`、`Pillow`）。
 
 ```powershell
-# 使用 samples/ 中的全部 ORF 重建（自动按机身序列号去重平均）
+# 使用 samples/ 中的所有机身，或只使用自己的 ORF 构建单机版
 python -B build_profile.py
+python -B build_profile.py "path/to/your_e300_photo.ORF"
+python -B check_white_balance.py "path/to/your_e300_photo.ORF"
 
-# 使用自己 E-300 拍的 ORF 生成专属机身矩阵版
-python -B build_profile.py "path/to/your_e300_photo.ORF" --name "E-300 Standard Custom"
+# 同一张照片依次传入 OM 参考图、LrC 原版和 V3 导出图，输出 JSON，不改动 results/
+python -B compare.py "om.tif" "original.tif" "v3.tif"
 
-# 重新运行实拍色差对比、热力图与滑动对比页
+# 重新生成原发布版的 JPEG 实拍对比页
 python -B compare.py
 ```
 
----
+## 已知限制与验证条件
 
-## 已知限制与取舍
-
-- **单一 ISO 配置与高感暗部彩噪**：DNG 配置文件不支持按 ISO 自动切换。出于实用妥协，本项目只提供一个基于 ISO 100/200 暗部色度参数的版本，而没有按挡位拆成多份配置。OM Workspace 在高 ISO 下会对暗部做更强的去色以压制 CCD 彩噪；使用本配置处理 ISO 400 照片时，亮于 `20/255` 的区域与 OM 一致，仅在极暗部（`< 20/255`）有轻微差异（≤ 0.81 ΔE₀₀）；但在 **ISO 800 / 1600** 下，暗部不会像 OM Workspace 那样自动大幅去色，暗部彩噪会更明显，建议在 Lightroom Classic 中配合「颜色杂色减少」处理。
-- **光源插值限制**：DNG 仅支持双光源（2856 K / 6504 K）插值；日光、白炽灯等连续光谱下匹配较好，荧光灯等非连续光谱下可能与 OM Workspace 的专用荧光灯矩阵略有差异。
-- **空间处理与机内风格**：DCP 仅做逐像素色彩与色调映射，不复现去马赛克、锐化、局部细节处理以及机内鲜艳模式、对比度/饱和度调整。
-- **机身个体差异**：不同 E-300 机身的出厂校准矩阵存在约 2–5% 差异，如追求与自己机器最贴合的效果，可用上方命令直接读取自己的 `.ORF` 重新生成。
-
----
+- **ISO**　默认使用 ISO 100/200 参数。可在构建时指定 `--iso 400`、`--iso 800` 或 `--iso 1600`，DCP 不随 ISO 自动切换。ISO 400 的暗部阈值仍约为 20/255，阈值以下比 ISO 100 保留更多色度。ISO 800 和 1600 的阈值分别提高到约 40/255 和 60/255。
+- **白平衡**　原发布版使用双光源。V3 通过三个白点连续插值，无法精确复现所有离散切换，也无法区分白点相同而光谱不同的光源。
+- **机身及空间处理**　单机重建可以避免机身矩阵取平均。配置文件不复现去马赛克、局部对比度、镜头阴影补偿、降噪、锐化和机内风格覆盖。
+- **实拍对比**　使用同尺寸、方向正确、嵌入 sRGB ICC 的导出图，关闭输出锐化，优先选相同位深的无压缩 RGB 交错 TIFF（8 或 16 位）。指定路径时会输出 8、16、32 像素分块统计及可读取的 XMP 设置。对比前核对原照白平衡、曝光归零、裁切和细节设置。
 
 ## 开源协议与样片版权声明
 

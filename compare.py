@@ -1,18 +1,23 @@
 """Compare color-managed OM Workspace and Lightroom Classic exports for Olympus E-300.
 
-Reads renamed sRGB JPEG exports from results/ (or exports/), aligns each LrC export to its
-matching OM Workspace sRGB reference via ECC translation, computes CIEDE2000 statistics per
-luminance and hue region, and writes:
+With explicit paths, compare one OM sRGB reference to one or more LrC JPEG/TIFF
+exports at 8/16/32 px and print JSON without modifying the published results.
+
+With no arguments, align the original JPEG exports from results/ by ECC translation,
+compute CIEDE2000 statistics per luminance and hue region, and write:
   - results/comparison.png  (side-by-side visual & Delta E00 heatmaps: Adobe Color vs E-300 Standard)
   - results/comparison.json (structured numeric metrics)
   - results/comparison.html (minimal interactive split-screen slider referencing the local JPEGs)
 """
+import argparse
 import io
 import json
 from pathlib import Path
+from xml.etree import ElementTree
 
 import cv2
 import numpy as np
+import tifffile
 from PIL import Image, ImageCms
 from skimage.color import deltaE_ciede2000, rgb2lab
 
@@ -44,34 +49,78 @@ SCENES = (
 )
 
 
+def develop_settings(packet):
+    """Read only the relevant Camera Raw settings, excluding edit history and personal EXIF."""
+    if not packet:
+        return {}
+    ns = {"rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#"}
+    crs = "{http://ns.adobe.com/camera-raw-settings/1.0/}"
+    keys = ("CameraProfile", "CameraProfileDigest", "ProcessVersion", "WhiteBalance",
+            "Temperature", "Tint", "LensProfileEnable",
+            "Exposure2012", "Contrast2012", "Highlights2012", "Shadows2012", "Whites2012",
+            "Blacks2012", "HasCrop", "Sharpness", "LuminanceSmoothing", "ColorNoiseReduction")
+    settings = {}
+    for node in ElementTree.fromstring(packet.rstrip(b"\0")).findall(".//rdf:RDF/rdf:Description", ns):
+        for key in keys:
+            value = node.get(crs + key, node.findtext(crs + key))
+            if value is not None:
+                settings[key] = value
+    return settings
+
+
 def read_export(path):
-    """Read an export JPEG, converting to sRGB via its embedded ICC profile if needed."""
-    with Image.open(path) as image:
-        exif = image.getexif()
-        icc = ImageCms.ImageCmsProfile(io.BytesIO(image.info["icc_profile"]))
-        desc = ImageCms.getProfileName(icc).strip()
-        if exif.get(274, 1) != 1:
-            raise ValueError(f"Expected upright orientation: {path}")
-        rgb = image.convert("RGB")
-        if "srgb" not in desc.lower():
-            rgb = ImageCms.profileToProfile(
-                rgb, icc, ImageCms.createProfile("sRGB"),
-                renderingIntent=ImageCms.Intent.RELATIVE_COLORIMETRIC,
-            )
-        meta = dict(
-            path=path.name,
-            size=list(image.size),
-            icc=desc,
+    """Preserve TIFF precision. Both formats use floating-point 0..255 units after alignment."""
+    if path.suffix.lower() in (".tif", ".tiff"):
+        with tifffile.TiffFile(path) as tif:
+            page = tif.pages[0]
+            if (page.photometric != tifffile.PHOTOMETRIC.RGB or page.samplesperpixel != 3
+                    or page.planarconfig != 1 or page.dtype not in (np.uint8, np.uint16)
+                    or page.tags.valueof(274, 1) != 1):
+                raise ValueError(f"Expected upright, interleaved 8/16-bit RGB TIFF: {path}")
+            profile = page.tags.valueof(34675)
+            xmp = page.tags.valueof(700)
+            exif = page.tags.valueof(34665, {})
+            capture = exif.get("DateTimeOriginal") if isinstance(exif, dict) else None
+            rgb = page.asarray()
+    else:
+        with Image.open(path) as image:
+            exif = image.getexif()
+            if image.format != "JPEG" or exif.get(274, 1) != 1:
+                raise ValueError(f"Expected an upright JPEG or TIFF: {path}")
+            profile = image.info.get("icc_profile")
+            xmp = image.info.get("xmp")
+            capture = exif.get_ifd(34665).get(36867)
+            rgb = np.asarray(image.convert("RGB"))
+    if not profile:
+        raise ValueError(f"Missing embedded ICC profile: {path}")
+    icc = ImageCms.ImageCmsProfile(io.BytesIO(profile))
+    desc = ImageCms.getProfileName(icc).strip()
+    if "srgb" not in desc.lower():
+        if rgb.dtype != np.uint8:
+            raise ValueError(f"Export 16-bit TIFF in sRGB, found {desc} in {path}")
+        converted = ImageCms.profileToProfile(
+            Image.fromarray(rgb), icc, ImageCms.createProfile("sRGB"),
+            renderingIntent=ImageCms.Intent.RELATIVE_COLORIMETRIC,
         )
-        return np.asarray(rgb), meta, exif.get_ifd(34665).get(36867)
+        rgb = np.asarray(converted)
+    meta = dict(path=path.name, size=list(rgb.shape[1::-1]), icc=desc, bits=rgb.dtype.itemsize * 8)
+    settings = develop_settings(xmp)
+    if settings:
+        meta["develop"] = settings
+    if rgb.dtype == np.uint16:
+        rgb = rgb.astype(np.float32) / 257.0
+    return rgb, meta, capture
 
 
 def align_images(base, target):
-    """Estimate sub-pixel translation on luminance gradients without altering tone or color."""
+    """Estimate translation on luminance. Quantize only the ECC registration inputs."""
     if base.shape != target.shape:
-        raise ValueError("Both exports must be full original resolution")
-    a = cv2.cvtColor(base, cv2.COLOR_RGB2GRAY)
-    b = cv2.cvtColor(target, cv2.COLOR_RGB2GRAY)
+        raise ValueError("Both exports must have the same dimensions")
+
+    def gray(x):
+        return cv2.convertScaleAbs(cv2.cvtColor(x, cv2.COLOR_RGB2GRAY))
+
+    a, b = gray(base), gray(target)
     m = np.eye(2, 3, dtype=np.float32)
     criteria = (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 25, 1e-6)
     for scale in (4, 1):
@@ -84,16 +133,19 @@ def align_images(base, target):
     if score < 0.90 or abs(m[:, 2]).max() > 64:
         raise ValueError(f"ECC alignment failed: score={score:.4f}, shift={m[:, 2]}")
     aligned = cv2.warpAffine(
-        target.astype(np.float32), m, a.shape[::-1],
+        target.astype(np.float32, copy=False), m, a.shape[::-1],
         flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP,
     )
     return aligned, dict(dx=float(m[0, 2]), dy=float(m[1, 2]), correlation=float(score))
 
 
-def downsample_blocks(rgb, edge=EDGE):
+def downsample_blocks(rgb, edge=EDGE, block=BLOCK):
     x = rgb[edge:-edge, edge:-edge]
-    h, w = x.shape[:2]
-    return cv2.resize(x.astype(np.float32), (w // BLOCK, h // BLOCK), interpolation=cv2.INTER_AREA) / 255.0
+    h, w = x.shape[0] // block, x.shape[1] // block
+    if min(h, w) < 1:
+        raise ValueError("Image too small after alignment crop")
+    x = x[:h * block, :w * block].astype(np.float32, copy=False)
+    return cv2.resize(x, (w, h), interpolation=cv2.INTER_AREA) / 255.0
 
 
 def measure(ref, test):
@@ -127,7 +179,7 @@ def measure(ref, test):
     result = {}
     for name, mask in groups.items():
         count = int(mask.sum())
-        if count < 50:
+        if count == 0 or (count < 50 and name != "Overall"):
             continue
         selected = de[mask]
         dl, da, db = np.median(diff[mask], axis=0)
@@ -136,6 +188,8 @@ def measure(ref, test):
             mean=float(selected.mean()),
             median=float(np.median(selected)),
             p90=float(np.percentile(selected, 90)),
+            p99=float(np.percentile(selected, 99)),
+            percent_over_2=float(100 * np.mean(selected > 2)),
             dL=float(dl),
             da=float(da),
             db=float(db),
@@ -152,7 +206,10 @@ def save_overview(rows, dst):
     """Render side-by-side OM vs LrC previews and CIEDE2000 heatmaps."""
     import matplotlib.pyplot as plt
 
-    plt.rcParams["font.sans-serif"] = ["DejaVu Sans", "Segoe UI", "Arial"]
+    plt.style.use("default")
+    plt.rcParams.update({"font.family": "Arial", "font.weight": "bold", "axes.labelweight": "bold",
+                         "axes.titleweight": "bold", "mathtext.default": "bf",
+                         "axes.linewidth": 1.2, "legend.frameon": False})
     fig, axes = plt.subplots(len(rows), 3, figsize=(14, 3.6 * len(rows) + 0.7), squeeze=False)
     fig.subplots_adjust(left=0.015, right=0.985, top=1 - 0.45 / fig.get_figheight(),
                         bottom=0.62 / fig.get_figheight(), wspace=0.03, hspace=0.20)
@@ -180,7 +237,33 @@ def save_overview(rows, dst):
     plt.close(fig)
 
 
+def compare_pair(base, source, src_time, lrc_path, blocks):
+    target, meta, tgt_time = read_export(lrc_path)
+    if src_time and tgt_time and src_time != tgt_time:
+        raise ValueError(f"Capture timestamp mismatch: {lrc_path}")
+    aligned, shift = align_images(base, target)
+    margin = max(abs(shift["dx"]), abs(shift["dy"])) + 2
+    edge = shift["edge"] = max(EDGE, int(np.ceil(margin / EDGE)) * EDGE)
+    scales = {}
+    for block in blocks:
+        ref = downsample_blocks(base, edge, block)
+        test = downsample_blocks(aligned, edge, block)
+        scales[str(block)] = measure(ref, test)
+    return dict(source=source, export=meta, align=shift, scales=scales), (ref, test)
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("files", nargs="*", type=Path, help="OM reference followed by Lightroom exports")
+    args = parser.parse_args()
+    if args.files:
+        if len(args.files) < 2:
+            parser.error("Pass an OM reference and at least one Lightroom export")
+        source = read_export(args.files[0])
+        rows = [compare_pair(*source, p, (8, 16, 32))[0] for p in args.files[1:]]
+        print(json.dumps(rows, indent=2, allow_nan=False))
+        return
+
     results, plots = [], []
     for scene_id, title, om_name, targets in SCENES:
         om_path = RESULTS / om_name
@@ -191,24 +274,10 @@ def main():
             lrc_path = RESULTS / lrc_name
             if not lrc_path.exists():
                 continue
-            target, meta, tgt_time = read_export(lrc_path)
-            if src_time and tgt_time and src_time != tgt_time:
-                raise ValueError(f"Capture timestamp mismatch: {lrc_path}")
-            aligned, shift = align_images(base, target)
-            edge = max(EDGE, int(np.ceil((max(abs(shift["dx"]), abs(shift["dy"])) + 2) / EDGE)) * EDGE)
-            shift["edge"] = edge
-            ref, test = downsample_blocks(base, edge), downsample_blocks(aligned, edge)
-            stats = measure(ref, test)
-            plots.append((ref, test, title, label))
-            results.append(dict(
-                scene=scene_id,
-                title=title,
-                label=label,
-                source=source,
-                export=meta,
-                align=shift,
-                stats=stats,
-            ))
+            row, images = compare_pair(base, source, src_time, lrc_path, (BLOCK,))
+            stats = row.pop("scales")[str(BLOCK)]
+            plots.append((*images, title, label))
+            results.append(dict(scene=scene_id, title=title, label=label, **row, stats=stats))
             ov = stats["Overall"]
             print(f"{scene_id:5s} | {label:15s} | med={ov['median']:.3f} p90={ov['p90']:.3f} dL={ov['dL']:+.2f} eqL={ov['equal_L_median']:.3f}")
 
