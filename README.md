@@ -21,7 +21,7 @@ An unofficial DNG Camera Profile (**`E-300 Standard`**) for **Olympus E-300 (Kod
 
 ## Real-World Comparison (vs. OM Workspace sRGB)
 
-- **Interactive drag-to-compare page (live on GitHub Pages)**: [OM Workspace vs. Adobe Color & E-300 Standard](https://sntdan.github.io/Olympus-E300-Color-Profile-for-LrC/)
+- **[Compare OM Workspace with Adobe Color and E-300 Standard](https://sntdan.github.io/Olympus-E300-Color-Profile-for-LrC/)**. Scroll through the harbor and snow scenes. Drag either divider to move both comparisons for that scene together.
 - Local offline viewer & metrics: [results/comparison.html](results/comparison.html), [compare.py](compare.py), [results/comparison.json](results/comparison.json)
 
 ![OM Workspace vs. Adobe Color vs. E-300 Standard CIEDE2000 Heatmaps](results/comparison.png)
@@ -111,7 +111,7 @@ See [LICENSE](LICENSE) for full terms:
 
 ## 实拍对比说明（sRGB）
 
-- **在线拖拽对比页（GitHub Pages）**：[打开 OM Workspace vs. Adobe Color / E-300 Standard 交互对比](https://sntdan.github.io/Olympus-E300-Color-Profile-for-LrC/)（默认并排显示码头船两组对齐后的拖拽对比，支持同步滑动与切换雪景）
+- **在线拖拽对比页（GitHub Pages）**：[打开 OM Workspace vs. Adobe Color / E-300 Standard 交互对比](https://sntdan.github.io/Olympus-E300-Color-Profile-for-LrC/)。向下滚动可查看码头船和雪景。拖动任一分界线，同一场景的两组对比会同步移动。
 - 上方热力图（[results/comparison.png](results/comparison.png)）与本地离线对比页（[results/comparison.html](results/comparison.html)）分别展示了 Lightroom Classic 默认 **Adobe Color** 与本配置文件 **`E-300 Standard`** 相对 OM Workspace **sRGB** 直出的色差分布。
 
 > **关于 sRGB 与 Adobe RGB 的说明**

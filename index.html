@@ -2,286 +2,125 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Olympus E-300 Standard — Color Comparison</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OM Workspace vs. Adobe Color and E-300 Standard</title>
 <style>
-* { box-sizing: border-box; }
 body {
-  margin: 0;
-  background: #111;
-  color: #ddd;
-  font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-}
-.wrap {
-  max-width: 1480px;
   margin: 0 auto;
-  padding: 20px 24px 36px;
-}
-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px 16px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid #262626;
-}
-h1 {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 500;
-  color: #eee;
-}
-nav a {
-  color: #999;
-  text-decoration: none;
-  margin-left: 16px;
-}
-nav a:hover { color: #fff; }
-.bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px 16px;
-  padding: 12px 0 14px;
-}
-.group {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-button {
-  font: inherit;
-  color: #bbb;
-  background: transparent;
-  border: 1px solid #303030;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-button:hover {
+  width: min(86%, 1320px);
+  background: #000;
   color: #fff;
-  border-color: #555;
+  font-family: Arial, sans-serif;
 }
-button.active {
-  background: #e5e5e5;
-  color: #111;
-  border-color: #e5e5e5;
-}
-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: #999;
-  margin-right: 8px;
-  cursor: pointer;
-  user-select: none;
-}
-label input { accent-color: #ccc; }
-.grid {
+section {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px;
+  gap: 2vw;
+  margin-bottom: 5vh;
+  --split: 50%;
 }
-@media (max-width: 960px) {
-  .wrap { padding: 16px; }
-  .grid { grid-template-columns: 1fr; }
+figure { margin: 0; }
+figcaption {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  padding: clamp(14px, 3vh, 28px) 0;
+  font-size: clamp(14px, 1.4vw, 19px);
+  line-height: 1.4;
 }
-.caption {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 4px 12px;
-  margin-bottom: 6px;
-  font-size: 12.5px;
+span:last-child { text-align: right; }
+small { display: block; color: #aaa; font-size: 11px; text-transform: uppercase; letter-spacing: .14em; }
+.split { position: relative; }
+img { display: block; width: 100%; height: auto; }
+img + img { position: absolute; inset: 0; clip-path: inset(0 calc(100% - var(--split)) 0 0); }
+.split::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 var(--split);
+  width: 1px;
+  background: #fff;
+  pointer-events: none;
 }
-.caption .name { color: #ddd; }
-.caption .metric {
-  color: #888;
-  font-variant-numeric: tabular-nums;
-}
-.compare {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 1600 / 1192;
-  background: #000;
-  overflow: hidden;
-  cursor: ew-resize;
-  touch-action: pan-y;
-  user-select: none;
-  border: 1px solid #262626;
-}
-.compare img {
+input {
   position: absolute;
   inset: 0;
+  margin: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  pointer-events: none;
-  display: block;
+  opacity: 0;
+  cursor: ew-resize;
+  touch-action: pan-y;
 }
-.compare .left-wrap {
-  position: absolute;
-  inset: 0;
-  clip-path: inset(0 50% 0 0);
-  pointer-events: none;
+.split:has(input:focus-visible) { outline: 1px solid white; }
+@media (max-width: 960px) {
+  body { width: min(84%, 96svh); }
+  section { grid-template-columns: 1fr; gap: 1vh; }
 }
-.compare .divider {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 50%;
-  width: 1px;
-  background: rgba(255, 255, 255, 0.85);
-  pointer-events: none;
-}
-.compare .tag {
-  position: absolute;
-  top: 8px;
-  padding: 2px 7px;
-  background: rgba(0, 0, 0, 0.65);
-  color: #eee;
-  font-size: 11.5px;
-  pointer-events: none;
-}
-.compare .tag.left { left: 8px; }
-.compare .tag.right { right: 8px; }
-footer {
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: 1px solid #222;
-  color: #777;
-  font-size: 12px;
-}
-footer a { color: #999; }
-footer a:hover { color: #ddd; }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <h1>Olympus E-300 — OM Workspace vs. Lightroom Classic</h1>
-    <nav>
-      <a href="https://github.com/SntDan/Olympus-E300-Color-Profile-for-LrC/releases/latest">Releases</a>
-      <a href="https://github.com/SntDan/Olympus-E300-Color-Profile-for-LrC">GitHub</a>
-    </nav>
-  </header>
-
-  <div class="bar">
-    <div class="group" id="scenes">
-      <button data-scene="boat" class="active">Harbor Boat (ISO 100)</button>
-      <button data-scene="snow">Snow Landscape (ISO 400)</button>
+<main>
+<section aria-label="Harbor boat">
+  <figure>
+    <figcaption>
+      <span><small>Left</small> OM Workspace</span>
+      <span><small>Right</small> Adobe Color</span>
+    </figcaption>
+    <div class="split">
+      <img src="results/web/boat_adobe.jpg" width="1600" height="1192" alt="Harbor boat in Adobe Color">
+      <img src="results/web/boat_om.jpg" width="1600" height="1192" alt="Harbor boat in OM Workspace">
+      <input type="range" value="50" step="0.1" aria-label="Harbor boat, OM Workspace percentage vs. Adobe Color">
     </div>
-    <div class="group">
-      <label><input type="checkbox" id="sync" checked> Sync</label>
-      <button data-pos="100">OM</button>
-      <button data-pos="50">50 / 50</button>
-      <button data-pos="0">LrC</button>
+  </figure>
+  <figure>
+    <figcaption>
+      <span><small>Left</small> OM Workspace</span>
+      <span><small>Right</small> E-300 Standard</span>
+    </figcaption>
+    <div class="split">
+      <img src="results/web/boat_e300.jpg" width="1600" height="1192" alt="Harbor boat in E-300 Standard">
+      <img src="results/web/boat_om.jpg" width="1600" height="1192" alt="Harbor boat in OM Workspace">
+      <input type="range" value="50" step="0.1" aria-label="Harbor boat, OM Workspace percentage vs. E-300 Standard">
     </div>
-  </div>
-
-  <main class="grid">
-    <section>
-      <div class="caption">
-        <span class="name">OM Workspace / Adobe Color</span>
-        <span class="metric" id="stat-adobe"></span>
-      </div>
-      <div class="compare" id="cmp-adobe">
-        <img class="right-img" alt="Lightroom Classic Adobe Color">
-        <div class="left-wrap"><img class="left-img" alt="OM Workspace sRGB"></div>
-        <div class="divider"></div>
-        <span class="tag left">OM Workspace</span>
-        <span class="tag right">Adobe Color</span>
-      </div>
-    </section>
-
-    <section>
-      <div class="caption">
-        <span class="name">OM Workspace / E-300 Standard</span>
-        <span class="metric" id="stat-e300"></span>
-      </div>
-      <div class="compare" id="cmp-e300">
-        <img class="right-img" alt="Lightroom Classic E-300 Standard">
-        <div class="left-wrap"><img class="left-img" alt="OM Workspace sRGB"></div>
-        <div class="divider"></div>
-        <span class="tag left">OM Workspace</span>
-        <span class="tag right">E-300 Standard</span>
-      </div>
-    </section>
-  </main>
-
-  <footer>
-    sRGB (IEC 61966-2.1), 0.00 EV, As Shot WB, ECC-aligned. Full metrics in <a href="results/comparison.json">comparison.json</a>.
-    Samples: <a href="https://www.rawsamples.ch/index.php/en/olympus">rawsamples.ch</a> (copyright-free), <a href="https://raw.pixls.us/">raw.pixls.us #2878</a> (CC0 1.0).
-  </footer>
-</div>
-
+  </figure>
+</section>
+<section aria-label="Snow">
+  <figure>
+    <figcaption>
+      <span><small>Left</small> OM Workspace</span>
+      <span><small>Right</small> Adobe Color</span>
+    </figcaption>
+    <div class="split">
+      <img src="results/web/snow_adobe.jpg" width="1600" height="1196" alt="Snow in Adobe Color">
+      <img src="results/web/snow_om.jpg" width="1600" height="1196" alt="Snow in OM Workspace">
+      <input type="range" value="50" step="0.1" aria-label="Snow, OM Workspace percentage vs. Adobe Color">
+    </div>
+  </figure>
+  <figure>
+    <figcaption>
+      <span><small>Left</small> OM Workspace</span>
+      <span><small>Right</small> E-300 Standard</span>
+    </figcaption>
+    <div class="split">
+      <img src="results/web/snow_e300.jpg" width="1600" height="1196" alt="Snow in E-300 Standard">
+      <img src="results/web/snow_om.jpg" width="1600" height="1196" alt="Snow in OM Workspace">
+      <input type="range" value="50" step="0.1" aria-label="Snow, OM Workspace percentage vs. E-300 Standard">
+    </div>
+  </figure>
+</section>
+</main>
 <script>
-const SCENES = {
-  boat: {
-    ratio: "1600 / 1192",
-    om: "results/web/boat_om.jpg",
-    adobe: "results/web/boat_adobe.jpg",
-    e300: "results/web/boat_e300.jpg",
-    adobeStat: "Median ΔE₀₀ 1.77 · Chromatic 4.13 · Red −11.34°",
-    e300Stat: "Median ΔE₀₀ 0.52 · Chromatic 0.47 · Red +0.45°"
-  },
-  snow: {
-    ratio: "1600 / 1196",
-    om: "results/web/snow_om.jpg",
-    adobe: "results/web/snow_adobe.jpg",
-    e300: "results/web/snow_e300.jpg",
-    adobeStat: "Median ΔE₀₀ 1.16 · Highlights 1.01 · Red −12.60°",
-    e300Stat: "Median ΔE₀₀ 0.82 · Highlights 0.67 · Red +0.16°"
+for (const scene of document.querySelectorAll('section')) {
+  const sliders = scene.querySelectorAll('input');
+  function sync(value) {
+    scene.style.setProperty('--split', value + '%');
+    for (const slider of sliders) slider.value = value;
   }
-};
-
-const widgets = [document.getElementById("cmp-adobe"), document.getElementById("cmp-e300")];
-const syncBox = document.getElementById("sync");
-
-function setPos(el, pct) {
-  const v = Math.max(0, Math.min(100, pct));
-  el.querySelector(".left-wrap").style.clipPath = `inset(0 ${100 - v}% 0 0)`;
-  el.querySelector(".divider").style.left = `${v}%`;
-  el.querySelector(".tag.left").hidden = v < 16;
-  el.querySelector(".tag.right").hidden = v > 84;
+  for (const slider of sliders) {
+    slider.addEventListener('input', () => sync(slider.value));
+  }
+  sync(sliders[0].value);
 }
-
-function updateFromPointer(el, clientX) {
-  const rect = el.getBoundingClientRect();
-  const pct = (100 * (clientX - rect.left)) / rect.width;
-  (syncBox.checked ? widgets : [el]).forEach(w => setPos(w, pct));
-}
-
-widgets.forEach(el => {
-  el.addEventListener("pointerdown", e => {
-    el.setPointerCapture(e.pointerId);
-    updateFromPointer(el, e.clientX);
-  });
-  el.addEventListener("pointermove", e => {
-    if (el.hasPointerCapture(e.pointerId)) updateFromPointer(el, e.clientX);
-  });
-});
-
-function loadScene(key) {
-  const s = SCENES[key];
-  document.querySelectorAll("#scenes button").forEach(b => b.classList.toggle("active", b.dataset.scene === key));
-  document.getElementById("stat-adobe").textContent = s.adobeStat;
-  document.getElementById("stat-e300").textContent = s.e300Stat;
-  widgets[0].style.aspectRatio = s.ratio;
-  widgets[1].style.aspectRatio = s.ratio;
-  widgets[0].querySelector(".left-img").src = s.om;
-  widgets[0].querySelector(".right-img").src = s.adobe;
-  widgets[1].querySelector(".left-img").src = s.om;
-  widgets[1].querySelector(".right-img").src = s.e300;
-}
-
-document.querySelectorAll("#scenes button").forEach(b => b.addEventListener("click", () => loadScene(b.dataset.scene)));
-document.querySelectorAll("[data-pos]").forEach(b => b.addEventListener("click", () => widgets.forEach(w => setPos(w, Number(b.dataset.pos)))));
-
-loadScene("boat");
-widgets.forEach(w => setPos(w, 50));
 </script>
 </body>
 </html>
